@@ -1,5 +1,9 @@
 {
   "icon": "createconnected:shear_pin",
-  "items": [ "createconnected:shear_pin" ],
+  "items": [
+    "createconnected:shear_pin",
+    "createconnected:crank_wheel",
+    "createconnected:large_crank_wheel"
+  ],
   "title": "itemGroup.createconnected.main"
 }

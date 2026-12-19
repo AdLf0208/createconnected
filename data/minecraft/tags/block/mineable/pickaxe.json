@@ -1,3 +1,7 @@
 {
-  "values": [ "createconnected:shear_pin" ]
+  "values": [
+    "createconnected:shear_pin",
+    "createconnected:crank_wheel",
+    "createconnected:large_crank_wheel"
+  ]
 }

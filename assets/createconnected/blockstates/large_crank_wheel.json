@@ -1,0 +1,238 @@
+{
+  "variants": {
+    "axis=x,facing=down,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=x,facing=down,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=x,facing=down,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=x,facing=up,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=x,facing=up,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=x,facing=up,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=x,facing=north,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=x,facing=north,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=x,facing=north,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=x,facing=south,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=x,facing=south,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=x,facing=south,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=x,facing=west,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=x,facing=west,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=x,facing=west,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=x,facing=east,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,facing=east,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,facing=east,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y,facing=down,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=y,facing=down,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=y,facing=down,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=y,facing=up,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=y,facing=up,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=y,facing=up,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=y,facing=north,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=y,facing=north,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=y,facing=north,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=y,facing=south,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=y,facing=south,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=y,facing=south,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=y,facing=west,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=y,facing=west,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=y,facing=west,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=y,facing=east,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y,facing=east,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y,facing=east,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,facing=down,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=z,facing=down,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=z,facing=down,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 180
+    },
+    "axis=z,facing=up,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=z,facing=up,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=z,facing=up,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel"
+    },
+    "axis=z,facing=north,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=z,facing=north,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=z,facing=north,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90
+    },
+    "axis=z,facing=south,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=z,facing=south,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=z,facing=south,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 180
+    },
+    "axis=z,facing=west,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=z,facing=west,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=z,facing=west,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 270
+    },
+    "axis=z,facing=east,speed=rev": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,facing=east,speed=stop": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z,facing=east,speed=fwd": {
+      "model": "createconnected:block/large_crank_wheel",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

@@ -127,6 +127,81 @@ def blockstates():
     return {"variants": variants}
 
 
+def wheel_pixels(large=False):
+    # A spoked wheel seen face-on: brass hub and rim, iron spokes, transparent
+    # outside the rim. Authored here, never read from the jar.
+    px = [[(0, 0, 0, 0)] * 16 for _ in range(16)]
+    rim = 6.6 if large else 5.4
+    for y in range(16):
+        for x in range(16):
+            d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
+            if d > rim + 1.2:
+                continue
+            if d > rim - 0.5:
+                px[y][x] = BRASS_DARK if (x + y) % 2 else BRASS
+            elif d < 1.8:
+                px[y][x] = BRASS
+            elif x in (7, 8) or y in (7, 8):
+                px[y][x] = IRON_DARK
+            else:
+                px[y][x] = IRON
+    return px
+
+
+def wheel_model(texture, radius, handle_x):
+    def faces():
+        return {side: {"texture": "wheel"} for side in ("down", "up", "north", "south", "west", "east")}
+
+    return {
+        "textures": {"wheel": f"createconnected:block/{texture}"},
+        "elements": [
+            # Axle straight through the block along y (blockstate rotates it).
+            {"from": [7, 0, 7], "to": [9, 16, 9], "faces": faces()},
+            # The wheel plate.
+            {"from": [8 - radius, 7, 8 - radius], "to": [8 + radius, 9, 8 + radius], "faces": faces()},
+            # The handle, offset from the axle toward the rim.
+            {"from": [handle_x, 9, 7], "to": [handle_x + 2, 12, 9], "faces": faces()},
+        ],
+    }
+
+
+# The model rotation for each handle side, mirroring the upstream blockstate
+# convention: the wheel model turns with `facing`, while `axis` is a state
+# (upstream rotates on facing alone, axis independent).
+FACING_ROTATION = {
+    "down": {"x": 180},
+    "up": {},
+    "north": {"x": 90},
+    "south": {"x": 90, "y": 180},
+    "west": {"x": 90, "y": 270},
+    "east": {"x": 90, "y": 90},
+}
+
+
+def wheel_blockstates(block):
+    variants = {}
+    for axis in ("x", "y", "z"):
+        for facing, rot in FACING_ROTATION.items():
+            for speed in ("rev", "stop", "fwd"):
+                entry = {"model": f"createconnected:block/{block}"}
+                entry.update(rot)
+                variants[f"axis={axis},facing={facing},speed={speed}"] = entry
+    return {"variants": variants}
+
+
+def wheel_files(files, block, texture, radius, handle_x):
+    files[f"textures/block/{texture}.png"] = png_rgba(16, 16, wheel_pixels(radius > 6))
+    files[f"models/block/{block}.json"] = (json.dumps(wheel_model(texture, radius, handle_x), indent=2) + "\n").encode()
+    files[f"blockstates/{block}.json"] = (json.dumps(wheel_blockstates(block), indent=2) + "\n").encode()
+    files[f"items/{block}.json"] = (
+        json.dumps(
+            {"model": {"type": "minecraft:model", "model": f"createconnected:block/{block}"}},
+            indent=2,
+        )
+        + "\n"
+    ).encode()
+
+
 def generated():
     files = {}
     files["textures/block/shear_pin_side.png"] = png_rgba(16, 16, pin_side())
@@ -140,8 +215,12 @@ def generated():
         )
         + "\n"
     ).encode()
+    wheel_files(files, "crank_wheel", "crank_wheel", 6, 12)
+    wheel_files(files, "large_crank_wheel", "large_crank_wheel", 7, 13)
     lang = {
         "block.createconnected.shear_pin": "Shear Pin",
+        "block.createconnected.crank_wheel": "Crank Wheel",
+        "block.createconnected.large_crank_wheel": "Large Crank Wheel",
         "itemGroup.createconnected.main": "Create: Connected",
     }
     files["lang/en_us.json"] = (json.dumps(lang, indent=2) + "\n").encode()

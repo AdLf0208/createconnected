@@ -1,28 +1,30 @@
 //! Create: Connected — the one `impl Hooks` at the crate root.
 //!
-//! Slice 1: the shear pin, a coaxial connector bound to the landed parent
-//! surface of `create_reborn` (its `creative_motor`, `shaft` and `cogwheel`
-//! blocks, read here by their block-state strings — never upstream `create:`
-//! ids). The rules live in [`runtime`] (pure, unit-tested); this module is
-//! only the glue:
+//! Slices 1–3: the shear pin, a coaxial connector bound to the landed parent
+//! surface of `create_reborn` (every landed kinetic node, read here by its
+//! block-state string — never upstream `create:` ids), and the crank family,
+//! player-driven sources that turn a coaxial line for a short window. The
+//! rules live in [`runtime`] (pure, unit-tested); this module is only the glue:
 //!
 //! | Hook | When it runs | What the glue does |
 //! |---|---|---|
-//! | [`Hooks::block_changed`] | a block state was committed | tracks shear pins per dimension and marks the dimension dirty when a pin or a parent kinetic block changes |
-//! | [`Hooks::level_tick_post`] | after a level's tick pass, that level in place | re-solves each tracked pin from its two coaxial neighbours and writes the speed class into its `speed` property |
+//! | [`BlockPart::state_for_placement`] | a crank wheel is about to take its placed state | derives its `axis` and handle side (`facing`) from the clicked face |
+//! | [`Hooks::right_click_block`] | a player right-clicks a block | arms a crank wheel's turn window (and writes its forward speed class) |
+//! | [`Hooks::block_changed`] | a block state was committed | tracks shear pins per dimension and marks the dimension dirty when a pin, a crank wheel or a parent kinetic block changes |
+//! | [`Hooks::level_tick_post`] | after a level's tick pass, that level in place | ticks crank-wheel windows down (expiry stops the wheel), then re-solves each tracked pin from its two coaxial neighbours and writes the speed class into its `speed` property |
 //! | [`Hooks::server_tick`] | start of a running server tick | drops all state when the world epoch changes |
 //! | [`Hooks::player_command`] | a player typed `/ccp speed …` | replies with the exact solved state + RPM for one pin |
 //!
 //! The pin's overstress snap is not wired: the parent solver carries speed
 //! only, with no stress/capacity model to snap against (recorded in
 //! `notes.md` as `blocked(parent-surface: create_reborn stress model)`).
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use mod_api::{
-    self, BlockChangedEvent, Command, Flow, Hooks, HostSide, LevelHost, LevelKey, LevelRef,
+    self, BlockChangedEvent, Command, Flow, Hand, Hooks, HostSide, LevelHost, LevelKey, LevelRef,
     LevelTickPostEvent, PlayerCommandEvent, RegisterCommandsEvent, Registrar, RegistrationContext,
-    ServerHost, ServerTickEvent, ServerTickPhase, Text, WorldEpoch,
+    RightClickBlockEvent, ServerHost, ServerTickEvent, ServerTickPhase, Text, WorldEpoch,
 };
 
 pub mod runtime;
@@ -30,13 +32,6 @@ pub mod runtime;
 use runtime::{Axis, Neighbour, SpeedClass};
 
 const PIN: &str = "createconnected:shear_pin";
-/// Landed parent blocks whose rotation a pin can carry (wiring correction:
-/// parent surface is `create_reborn` as landed, never upstream `create:`).
-const PARENT_KINETIC: [&str; 3] = [
-    "create_reborn:shaft",
-    "create_reborn:cogwheel",
-    "create_reborn:creative_motor",
-];
 
 #[derive(Default)]
 struct Core {
@@ -45,6 +40,9 @@ struct Core {
     dirty: HashSet<LevelKey>,
     /// Shear pins seen per dimension, as `(dimension, pos)`.
     pins: HashSet<(LevelKey, [i32; 3])>,
+    /// Crank wheels a player turned, and the ticks left in their window; the
+    /// expiry writes the stopped class and seeds one settle pass.
+    cranking: HashMap<(LevelKey, [i32; 3]), u32>,
 }
 
 #[derive(Default)]
@@ -79,18 +77,15 @@ fn parse_state(text: &str) -> Option<Live> {
             })
             .unwrap_or_default()
     };
-    let axis = match name {
-        PIN | "create_reborn:shaft" | "create_reborn:cogwheel" => match get("axis").as_str() {
-            "x" => Axis::X,
-            "z" => Axis::Z,
-            _ => Axis::Y,
-        },
-        "create_reborn:creative_motor" => match get("facing").as_str() {
-            "east" | "west" => Axis::X,
-            "north" | "south" => Axis::Z,
-            _ => Axis::Y,
-        },
-        _ => return None,
+    let axis = if name == PIN || runtime::is_crank_wheel(name) {
+        runtime::axis_property(&get("axis"))
+    } else {
+        // The large water wheel's 3x3 frame filler states are not kinetic
+        // nodes: the parent participates only at extension=false.
+        if name == "create_reborn:large_water_wheel" && get("extension") == "true" {
+            return None;
+        }
+        runtime::parent_axis(name, &get("axis"), &get("facing"))?
     };
     Some(Live {
         name: name.to_owned(),
@@ -103,6 +98,19 @@ fn read_live(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option<Li
     let state = level.block_state(host, pos)?;
     let text = host.block_state_string(state)?;
     parse_state(&text)
+}
+
+/// The block-state direction name of a clicked face (`down` … `east`).
+fn direction_name(face: mod_api::Direction) -> &'static str {
+    use mod_api::Direction::{Down, East, North, South, Up, West};
+    match face {
+        Down => "down",
+        Up => "up",
+        North => "north",
+        South => "south",
+        West => "west",
+        East => "east",
+    }
 }
 
 /// Solves one pin at `pos` from its two live coaxial neighbours
@@ -131,9 +139,78 @@ fn solve_pin_at(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> Option
     })
 }
 
+/// The crank wheels' placement part: the game asks it for those blocks only.
+#[derive(Clone, Copy, Debug)]
+struct CrankPlacement;
+
+/// The rotation axis of every cogwheel-like neighbour of `pos`, in
+/// [`runtime::SIDES`] order: our crank wheels and the landed parent cogwheels,
+/// read from their `axis` property.
+fn cogwheel_neighbours(level: &dyn LevelHost, pos: [i32; 3]) -> [Option<Axis>; 6] {
+    let mut axes = [None; 6];
+    for (i, (_, step)) in runtime::SIDES.iter().enumerate() {
+        let at = [pos[0] + step[0], pos[1] + step[1], pos[2] + step[2]];
+        let Some(state) = level.block_state(at) else {
+            continue;
+        };
+        let Some(id) = level.state_block(state) else {
+            continue;
+        };
+        if !runtime::is_cogwheel(id) {
+            continue;
+        }
+        let Some(axis) = level.state_property(state, "axis") else {
+            continue;
+        };
+        axes[i] = Some(runtime::axis_property(axis));
+    }
+    axes
+}
+
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for CrankPlacement {
+    /// A crank wheel is about to be placed: a neighbouring cogwheel whose
+    /// rotation axis differs from the side it sits on prefers that axis, and
+    /// the handle side then follows it (upstream's
+    /// `CrankWheelBlock.getStateForPlacement` + `getPreferredFacing`); with no
+    /// preference, or while sneaking, the clicked face is both the wheel's
+    /// rotation axis and the handle side.
+    fn state_for_placement(
+        &self,
+        level: &dyn LevelHost,
+        event: &mut mod_api::StateForPlacementEvent<'_>,
+    ) -> Option<Option<mod_api::BlockState>> {
+        let context = event.context;
+        let preferred = if context.sneaking {
+            None
+        } else {
+            let pos = [context.pos.x, context.pos.y, context.pos.z];
+            runtime::preferred_axis(cogwheel_neighbours(level, pos))
+        };
+        let (axis, facing) = match preferred {
+            Some(preferred) => {
+                let look = runtime::nearest_looking(context.yaw, context.pitch);
+                runtime::placement_shape_preferred(preferred, look)
+            }
+            None => runtime::placement_shape(direction_name(context.face)),
+        };
+        let state = level.state_with_property(event.state, "facing", facing)?;
+        level
+            .state_with_property(state, "axis", axis.state())
+            .map(Some)
+    }
+}
+
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
-    fn register(&self, _r: &mut dyn Registrar, _context: &RegistrationContext) {}
+    fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
+        // The placement part is attached to our two crank wheels only: the
+        // game asks a Part for its own blocks, never for another mod's.
+        for block in runtime::CRANK_WHEELS {
+            let key = r.block_key(block);
+            r.block_part(key, CrankPlacement);
+        }
+    }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         event.commands.push(Command::new(
@@ -141,12 +218,15 @@ impl Hooks for Mod {
         ));
     }
 
-    /// A committed block change: remember pins, and mark our dimensions for a
-    /// re-solve at the next pass. Other blocks' changes are ignored.
+    /// A committed block change: remember pins, forget broken cranks, and mark
+    /// our dimensions for a re-solve at the next pass. Other blocks' changes
+    /// are ignored.
     fn block_changed(&self, level: &dyn LevelHost, event: &mut BlockChangedEvent) {
         let new_name = level.state_block(event.new).unwrap_or_default();
         let old_name = level.state_block(event.old).unwrap_or_default();
-        let relevant = |name: &str| name == PIN || PARENT_KINETIC.contains(&name);
+        let relevant = |name: &str| {
+            name == PIN || runtime::is_parent_kinetic(name) || runtime::is_crank_wheel(name)
+        };
         if !relevant(new_name) && !relevant(old_name) {
             return;
         }
@@ -157,6 +237,11 @@ impl Hooks for Mod {
             core.pins.insert((dimension, pos));
         } else if old_name == PIN {
             core.pins.remove(&(dimension, pos));
+        }
+        if old_name != new_name && runtime::is_crank_wheel(old_name) {
+            // A broken or replaced crank stops turning; its window would
+            // otherwise write the stopped class into whatever took its place.
+            core.cranking.remove(&(dimension, pos));
         }
         core.dirty.insert(dimension);
     }
@@ -176,7 +261,45 @@ impl Hooks for Mod {
             core.epoch = Some(epoch);
             core.dirty.clear();
             core.pins.clear();
+            // Crank windows are deliberately kept across an epoch change: the
+            // positions are still drained by the next level ticks (100 at
+            // most), so an armed crank cannot stick turned forever in a save.
         }
+    }
+
+    /// A player right-clicks a block: a crank wheel is turned, refreshing its
+    /// window and writing its forward class; the next pass re-solves the line
+    /// with it as a source. Any other block is left to the game.
+    fn right_click_block(&self, host: HostSide<'_>, event: &mut RightClickBlockEvent<'_>) -> Flow {
+        if event.cancelled {
+            return Flow::Continue;
+        }
+        let HostSide::Server(host) = host else {
+            return Flow::Continue;
+        };
+        // The event hears a click once per hand; one arm per click is enough.
+        if event.click.hand != Hand::Main {
+            return Flow::Continue;
+        }
+        let pos = event.click.pos;
+        let dimension = event.click.dimension.key();
+        let Some(level) = host.level(dimension.id()) else {
+            return Flow::Continue;
+        };
+        let Some(live) = read_live(&*host, level, pos) else {
+            return Flow::Continue;
+        };
+        if !runtime::is_crank_wheel(&live.name) {
+            return Flow::Continue;
+        }
+        {
+            let mut core = self.core();
+            core.cranking.insert((dimension, pos), runtime::CRANK_TICKS);
+            core.dirty.insert(dimension);
+        }
+        let speed = runtime::crank_speed(runtime::CRANK_TICKS);
+        host.set_block_property(pos, "speed", speed.state());
+        Flow::Cancel
     }
 
     /// After this level's tick pass, with the level in place: re-solve every
@@ -193,6 +316,34 @@ impl Hooks for Mod {
         let Ok(dimension) = LevelKey::parse(&dimension_id) else {
             return;
         };
+        // Crank-wheel windows tick down once per level tick; an expiry writes
+        // the stopped class and seeds one settle pass so the line drains.
+        let expired: Vec<[i32; 3]> = {
+            let mut core = self.core();
+            let mut expired = Vec::new();
+            core.cranking.retain(|(dim, pos), remaining| {
+                if dim != &dimension {
+                    return true;
+                }
+                match runtime::tick_window(*remaining) {
+                    Some(next) => {
+                        *remaining = next;
+                        true
+                    }
+                    None => {
+                        expired.push(*pos);
+                        false
+                    }
+                }
+            });
+            if !expired.is_empty() {
+                core.dirty.insert(dimension);
+            }
+            expired
+        };
+        for pos in expired {
+            host.set_block_property(pos, "speed", runtime::crank_speed(0).state());
+        }
         let pins: Vec<[i32; 3]> = {
             let mut core = self.core();
             if !core.dirty.contains(&dimension) {
@@ -282,9 +433,47 @@ mod tests {
     }
 
     #[test]
+    fn a_crank_wheel_state_parses_as_a_kinetic_neighbour() {
+        let state = "createconnected:crank_wheel[axis=x,facing=east,speed=fwd]";
+        let crank = parse_state(state).expect("crank wheel");
+        assert_eq!(crank.axis, Axis::X);
+        assert_eq!(crank.speed, SpeedClass::Fwd);
+        let state = "createconnected:large_crank_wheel[axis=z,facing=down,speed=stop]";
+        let large = parse_state(state).expect("large crank wheel");
+        assert_eq!(large.axis, Axis::Z);
+        assert_eq!(large.speed, SpeedClass::Stop);
+    }
+
+    #[test]
     fn upstream_create_ids_and_vanilla_are_not_kinetics_here() {
         assert!(parse_state("create:shaft[axis=x]").is_none());
         assert!(parse_state("minecraft:iron_block").is_none());
         assert!(parse_state("minecraft:stone").is_none());
+    }
+
+    #[test]
+    fn every_landed_parent_kinetic_state_parses() {
+        let gearbox = parse_state("create_reborn:gearbox[axis=x,speed=fwd]").expect("gearbox");
+        assert_eq!(gearbox.axis, Axis::X);
+        assert_eq!(gearbox.speed, SpeedClass::Fwd);
+        let gauge =
+            parse_state("create_reborn:speedometer[facing=up,speed=rev]").expect("speedometer");
+        assert_eq!(gauge.axis, Axis::Y);
+        assert_eq!(gauge.speed, SpeedClass::Rev);
+    }
+
+    #[test]
+    fn belt_runs_bind_and_water_wheel_fillers_do_not() {
+        let belt = parse_state("create_reborn:belt[axis=x,speed=fwd]").expect("belt run");
+        assert_eq!(belt.axis, Axis::X);
+        assert_eq!(belt.speed, SpeedClass::Fwd);
+        assert!(
+            parse_state("create_reborn:large_water_wheel[axis=x,extension=true,speed=fwd]")
+                .is_none()
+        );
+        assert!(
+            parse_state("create_reborn:large_water_wheel[axis=x,extension=false,speed=fwd]")
+                .is_some()
+        );
     }
 }

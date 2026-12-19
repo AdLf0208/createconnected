@@ -1,4 +1,6 @@
 {
   "block.createconnected.shear_pin": "Shear Pin",
+  "block.createconnected.crank_wheel": "Crank Wheel",
+  "block.createconnected.large_crank_wheel": "Large Crank Wheel",
   "itemGroup.createconnected.main": "Create: Connected"
 }
