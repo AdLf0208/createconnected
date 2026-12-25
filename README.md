@@ -3,14 +3,15 @@
 Clean-room rewrite of Create: Connected by Lysine
 (https://github.com/hlysine/create_connected), AGPL-3.0-or-later.
 
-Slices 1–16 (0.1.14): the shear pin and the crank family with its handle
+Slices 1–21 (0.1.17): the shear pin and the crank family with its handle
 side, its preferred facing axis and its waterlogged state, the gearbox
 derivatives (cross connector, parallel gearbox, six-way gearbox, kinetic
 bridge) as kinetic junctions with their lateral relay, the encased cross
 connector variants, the wrench's own axis turn on the cross family and the
 pillar gearboxes, the sneak-wrench dismantle of the junctions (the bridge
-destination retargets its source), and the vertical item variants of both
-gearboxes with upstream's drop mapping.
+destination retargets its source), the vertical item variants of both
+gearboxes with upstream's drop mapping, and the inverted clutch with its
+redstone-powered coupling and both conversion recipes.
 
 - **Shear pin** — a coaxial connector bound to the whole landed
   `create_reborn` kinetic set. It mirrors the speed class of a coaxial parent
@@ -75,6 +76,12 @@ gearboxes with upstream's drop mapping.
   horizontal block (`axis=x|z`) drops the vertical item variant while a
   vertical one (`axis=y`) drops the block itself, so the axis alone decides
   between the two items. Each variant places its gearbox.
+- **Inverted clutch** (`inverted_clutch`) — the inverse of the parent's
+  `create_reborn:clutch` (upstream `InvertedClutchBlock extends ClutchBlock`):
+  its `powered` state follows redstone input (`hasNeighborSignal`), and it
+  relays rotation along its `axis` only while powered. Both shapeless
+  conversion recipes craft it from `create_reborn:clutch` and back, and its loot
+  table drops the block itself.
 
 See `notes.md` for the parent-binding table and coverage.
 

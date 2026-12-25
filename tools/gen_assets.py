@@ -290,12 +290,61 @@ def bridge_pixels(destination=False):
     return px
 
 
+def inverted_clutch_pixels(powered):
+    # An iron clutch housing with a brass axle collar and a redstone indicator
+    # plate: dark when uncoupled, lit when powered (the coupling condition).
+    px = blank(IRON)
+    for y in range(16):
+        for x in range(16):
+            if x in (0, 15) or y in (0, 15):
+                px[y][x] = IRON_DARK
+            elif x in (6, 7, 8, 9):
+                px[y][x] = BRASS if y % 2 == 0 else BRASS_DARK
+            elif (4 <= y <= 11) and (2 <= x <= 4 or 11 <= x <= 13):
+                px[y][x] = FUSE if powered else HUB
+            elif x in (5, 10):
+                px[y][x] = IRON_LIGHT
+    return px
+
+
 def cube_model(texture):
     faces = {side: {"texture": "all"} for side in ("down", "up", "north", "south", "west", "east")}
     return {
         "textures": {"all": f"createconnected:block/{texture}"},
         "elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": faces}],
     }
+
+
+def inverted_clutch_files(files):
+    # Upstream's blockstate has 6 variants (axis x|y|z x powered false|true),
+    # the same axis rotations as the jar's blockstate.
+    for powered, texture, suffix in (
+        (False, "inverted_clutch_off", "inverted_clutch"),
+        (True, "inverted_clutch_on", "inverted_clutch_powered"),
+    ):
+        files[f"textures/block/{texture}.png"] = png_rgba(
+            16, 16, inverted_clutch_pixels(powered)
+        )
+        files[f"models/block/{suffix}.json"] = (
+            json.dumps(cube_model(texture), indent=2) + "\n"
+        ).encode()
+    variants = {}
+    for axis, rot in AXIS_ROTATION.items():
+        for powered in ("false", "true"):
+            model = "createconnected:block/inverted_clutch" if powered == "false" else "createconnected:block/inverted_clutch_powered"
+            entry = {"model": model}
+            entry.update(rot)
+            variants[f"axis={axis},powered={powered}"] = entry
+    files["blockstates/inverted_clutch.json"] = (
+        json.dumps({"variants": variants}, indent=2) + "\n"
+    ).encode()
+    files["items/inverted_clutch.json"] = (
+        json.dumps(
+            {"model": {"type": "minecraft:model", "model": "createconnected:block/inverted_clutch"}},
+            indent=2,
+        )
+        + "\n"
+    ).encode()
 
 
 AXIS_ROTATION = {"x": {"x": 90, "y": 90}, "y": {}, "z": {"x": 90, "y": 180}}
@@ -368,6 +417,7 @@ def generated():
     )
     vertical_item_files(files, "vertical_parallel_gearbox", "parallel_gearbox")
     vertical_item_files(files, "vertical_six_way_gearbox", "six_way_gearbox")
+    inverted_clutch_files(files)
     for block in (
         "cross_connector",
         "andesite_encased_cross_connector",
@@ -396,6 +446,7 @@ def generated():
         "block.createconnected.kinetic_bridge_destination": "Kinetic Bridge Destination",
         "item.createconnected.vertical_parallel_gearbox": "Vertical Parallel Gearbox",
         "item.createconnected.vertical_six_way_gearbox": "Vertical Six-Way Gearbox",
+        "block.createconnected.inverted_clutch": "Inverted Clutch",
         "itemGroup.createconnected.main": "Create: Connected",
     }
     files["lang/en_us.json"] = (json.dumps(lang, indent=2) + "\n").encode()

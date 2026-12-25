@@ -26,6 +26,9 @@
 //! classification ([`bridge_front`]): upstream compares the front with the
 //! required destination by whole state, so a destination half facing elsewhere
 //! is a blocked front (the source goes with its drops), never a correction.
+//! Slice 21 adds the inverted clutch as an inline coupling: our clutch passes
+//! rotation only while powered by redstone, the inverse of the parent clutch's
+//! `powered=false` pass condition ([`clutch_couples`], [`Met::InlineClutch`]).
 //!
 //! Simplifications recorded in `notes.md`: only the first connected end
 //! (positive step first) decides when both sides disagree, and the overstress
@@ -488,6 +491,36 @@ pub const KINETIC_BRIDGE: &str = "createconnected:kinetic_bridge";
 /// on its front face.
 pub const KINETIC_BRIDGE_DESTINATION: &str = "createconnected:kinetic_bridge_destination";
 
+/// Our inverted clutch: the parent clutch's coupling condition reversed, with
+/// its `powered` state derived from redstone input (upstream
+/// `InvertedClutchBlock.neighborChanged`).
+pub const INVERTED_CLUTCH: &str = "createconnected:inverted_clutch";
+
+/// The parent's clutch block, whose unpowered state passes rotation straight
+/// through and whose powered state breaks the line.
+pub const PARENT_CLUTCH: &str = "create_reborn:clutch";
+
+/// Whether an inline clutch couples rotation along its axis: the parent clutch
+/// passes while unpowered, our inverted clutch while powered
+/// (upstream `InvertedClutchBlock.neighborChanged`).
+#[must_use]
+pub const fn clutch_couples(inverted: bool, powered: bool) -> bool {
+    inverted == powered
+}
+
+/// The `powered` block-state value our inverted clutch takes from
+/// `has_neighbor_signal(pos)` (upstream `InvertedClutchBlock.neighborChanged`).
+#[must_use]
+pub const fn powered_from_signal(signal: bool) -> &'static str {
+    if signal { "true" } else { "false" }
+}
+
+/// Whether `id` is an inline clutch (ours or the parent's).
+#[must_use]
+pub fn is_inline_clutch(id: &str) -> bool {
+    id == INVERTED_CLUTCH || id == PARENT_CLUTCH
+}
+
 /// Every junction block this port adds.
 pub const JUNCTIONS: [&str; 7] = [
     CROSS_CONNECTOR,
@@ -783,6 +816,13 @@ pub enum Met {
     BridgeSource { facing: [i32; 3] },
     /// Our kinetic bridge destination, pointing at `facing` (a unit step).
     BridgeDestination { facing: [i32; 3] },
+    /// An inline clutch (ours or the parent's): couples along `axis` only
+    /// while `couples`, and may carry `speed` as a kinetic landing.
+    InlineClutch {
+        axis: Axis,
+        speed: SpeedClass,
+        couples: bool,
+    },
     /// Nothing that carries or forwards rotation.
     Nothing,
 }
@@ -914,6 +954,10 @@ fn enqueue(paths: &mut Vec<Path>, seen: &mut Vec<WalkState>, path: Path) {
 pub fn walk<F: FnMut([i32; 3]) -> Met>(dir: [i32; 3], max: usize, mut at: F) -> Option<Landed> {
     let mut paths = Vec::new();
     let mut seen = Vec::new();
+    // A coupled inline clutch that declares its own non-stop `speed` (the
+    // parent's clutch) is a kinetic landing when there is nothing past it.
+    // Our inverted clutch declares no `speed`, so it never masks the other end.
+    let mut fallback: Option<Landed> = None;
     let start = Path {
         pos: [0; 3],
         heading: dir,
@@ -973,10 +1017,25 @@ pub fn walk<F: FnMut([i32; 3]) -> Met>(dir: [i32; 3], max: usize, mut at: F) -> 
                     enqueue(&mut paths, &mut seen, path.ahead(next, path.invert));
                 }
             }
+            Met::InlineClutch {
+                axis,
+                speed,
+                couples,
+            } => {
+                if couples && step_axis(path.heading) == Some(axis) {
+                    if fallback.is_none() && speed != SpeedClass::Stop {
+                        fallback = Some(Landed {
+                            axis,
+                            speed: if path.invert { speed.invert() } else { speed },
+                        });
+                    }
+                    enqueue(&mut paths, &mut seen, path.ahead(next, path.invert));
+                }
+            }
             Met::Nothing => {}
         }
     }
-    None
+    fallback
 }
 
 /// Upstream `SplitShaftBlockEntity.getRotationSpeedModifier(face, source)` for
@@ -1020,7 +1079,7 @@ pub fn shaft_towards(id: &str, axis: &str, facing: &str, face: [i32; 3]) -> bool
         face == negate(face_step(facing).unwrap_or([0, 0, 1]))
     } else if id == KINETIC_BRIDGE_DESTINATION {
         face == face_step(facing).unwrap_or([0, 0, 1])
-    } else if AXIAL_PARENT.contains(&id) || RUN_AXIS_PARENT.contains(&id) {
+    } else if AXIAL_PARENT.contains(&id) || RUN_AXIS_PARENT.contains(&id) || id == INVERTED_CLUTCH {
         face_axis == Some(axis_property(axis))
     } else if FACING_PARENT.contains(&id) {
         face_axis == Some(axis_facing(facing))
@@ -2050,5 +2109,119 @@ mod tests {
         }
         assert_eq!(vertical_gearbox_variant(CROSS_CONNECTOR, "x"), None);
         assert_eq!(vertical_gearbox_variant(SHEAR_PIN, "y"), None);
+    }
+
+    #[test]
+    fn an_inverted_clutch_couples_only_while_powered() {
+        // Upstream InvertedClutchBlock extends ClutchBlock: the parent clutch
+        // passes while unpowered, the inverted clutch passes while powered by
+        // redstone (hasNeighborSignal).
+        assert!(
+            clutch_couples(true, true),
+            "powered inverted clutch couples"
+        );
+        assert!(
+            !clutch_couples(true, false),
+            "unpowered inverted clutch breaks the line"
+        );
+        assert!(
+            clutch_couples(false, false),
+            "unpowered parent clutch couples"
+        );
+        assert!(
+            !clutch_couples(false, true),
+            "powered parent clutch breaks the line"
+        );
+        assert_eq!(powered_from_signal(true), "true");
+        assert_eq!(powered_from_signal(false), "false");
+        assert!(is_inline_clutch(INVERTED_CLUTCH));
+        assert!(is_inline_clutch(PARENT_CLUTCH));
+        assert!(!is_inline_clutch(CROSS_CONNECTOR));
+    }
+
+    #[test]
+    fn a_powered_inverted_clutch_passes_a_driving_shaft() {
+        // Pin at 0, clutch at -x offset 1, driving shaft at offset 2.
+        let rig = |powered: bool| {
+            let couplings = clutch_couples(true, powered);
+            walk([-1, 0, 0], MAX_FORWARD_DEPTH, |at| match at {
+                [-1, 0, 0] => Met::InlineClutch {
+                    axis: Axis::X,
+                    speed: SpeedClass::Stop,
+                    couples: couplings,
+                },
+                [-2, 0, 0] => Met::Kinetic {
+                    axis: Axis::X,
+                    speed: SpeedClass::Fwd,
+                },
+                _ => Met::Nothing,
+            })
+        };
+        assert_eq!(
+            rig(true),
+            Some(Landed {
+                axis: Axis::X,
+                speed: SpeedClass::Fwd
+            }),
+            "powered inverted clutch forwards the shaft"
+        );
+        assert_eq!(rig(false), None, "unpowered inverted clutch stops the pin");
+    }
+
+    #[test]
+    fn the_parent_clutch_keeps_its_unpowered_pass_condition() {
+        let rig = |powered: bool| {
+            walk([-1, 0, 0], MAX_FORWARD_DEPTH, |at| match at {
+                [-1, 0, 0] => Met::InlineClutch {
+                    axis: Axis::X,
+                    speed: SpeedClass::Stop,
+                    couples: clutch_couples(false, powered),
+                },
+                [-2, 0, 0] => Met::Kinetic {
+                    axis: Axis::X,
+                    speed: SpeedClass::Fwd,
+                },
+                _ => Met::Nothing,
+            })
+        };
+        assert_eq!(
+            rig(false),
+            Some(Landed {
+                axis: Axis::X,
+                speed: SpeedClass::Fwd
+            }),
+            "unpowered parent clutch forwards the shaft"
+        );
+        assert_eq!(rig(true), None, "powered parent clutch stops the pin");
+    }
+
+    #[test]
+    fn a_coupled_parent_clutch_with_no_far_neighbour_keeps_its_own_speed() {
+        // Regression for slice 2's (0,100,25) clutch[fwd] with air beyond it.
+        let landed = walk([-1, 0, 0], MAX_FORWARD_DEPTH, |at| match at {
+            [-1, 0, 0] => Met::InlineClutch {
+                axis: Axis::X,
+                speed: SpeedClass::Fwd,
+                couples: clutch_couples(false, false),
+            },
+            _ => Met::Nothing,
+        });
+        assert_eq!(
+            landed,
+            Some(Landed {
+                axis: Axis::X,
+                speed: SpeedClass::Fwd
+            }),
+            "the coupled clutch's own speed is the fallback landing"
+        );
+    }
+
+    #[test]
+    fn an_inverted_clutch_has_a_shaft_towards_its_own_axis() {
+        assert!(shaft_towards(INVERTED_CLUTCH, "x", "", [1, 0, 0]));
+        assert!(shaft_towards(INVERTED_CLUTCH, "x", "", [-1, 0, 0]));
+        assert!(!shaft_towards(INVERTED_CLUTCH, "x", "", [0, 1, 0]));
+        assert!(shaft_towards(PARENT_CLUTCH, "z", "", [0, 0, 1]));
+        assert_eq!(junction_axis(INVERTED_CLUTCH, "y", ""), None);
     }
 }

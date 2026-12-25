@@ -11,5 +11,6 @@
   "block.createconnected.kinetic_bridge_destination": "Kinetic Bridge Destination",
   "item.createconnected.vertical_parallel_gearbox": "Vertical Parallel Gearbox",
   "item.createconnected.vertical_six_way_gearbox": "Vertical Six-Way Gearbox",
+  "block.createconnected.inverted_clutch": "Inverted Clutch",
   "itemGroup.createconnected.main": "Create: Connected"
 }

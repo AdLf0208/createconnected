@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [ "createconnected:inverted_clutch" ],
+  "result": { "id": "create_reborn:clutch", "count": 1 },
+  "category": "misc",
+  "group": ""
+}
