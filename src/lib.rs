@@ -9,6 +9,7 @@
 //! | Hook | When it runs | What the glue does |
 //! |---|---|---|
 //! | [`BlockPart::state_for_placement`] | a crank wheel is about to take its placed state | derives its `axis` and handle side (`facing`) from the clicked face |
+//! | [`BlockPart::neighbor_changed_v2`] | a block next to our inverted clutch changed | sets its `powered` state from `has_neighbor_signal(pos)` (upstream `InvertedClutchBlock.neighborChanged`) |
 //! | [`Hooks::right_click_block`] | a player right-clicks a block | encases a cross connector with a casing (a sneak wrench strips the casing or dismantles a junction), turns a cross or gearbox with the wrench, and arms a crank wheel's turn window (and writes its forward speed class) |
 //! | [`Hooks::block_changed`] | a block state was committed | tracks shear pins per dimension and marks the dimension dirty when a pin, a crank wheel or a parent kinetic block changes |
 //! | [`Hooks::block_drops`] | a block's drops are about to spawn | a horizontal gearbox drops its vertical item variant (upstream `getDrops`) |
@@ -25,9 +26,9 @@ use std::sync::{Mutex, MutexGuard};
 use mod_api::{
     self, BlockChangedEvent, BlockDropsEvent, BlockUpdateFlags, Command, Flow, Hand, Hooks, Host,
     HostBlockStates, HostSide, ItemKey, ItemStack, LevelHost, LevelKey, LevelRef,
-    LevelTickPostEvent, PlayerCommandEvent, PlayerRef, RegisterCommandsEvent, Registrar,
-    RegistrationContext, RightClickBlockEvent, ServerHost, ServerTickEvent, ServerTickPhase, Text,
-    WorldEpoch,
+    LevelTickPostEvent, LevelWriteHost, NeighborChangedV2Event, PlayerCommandEvent, PlayerRef,
+    RegisterCommandsEvent, Registrar, RegistrationContext, RightClickBlockEvent, ServerHost,
+    ServerTickEvent, ServerTickPhase, Text, WorldEpoch,
 };
 
 pub mod runtime;
@@ -121,6 +122,14 @@ fn met_from_state(text: &str) -> runtime::Met {
         runtime::SIX_WAY_GEARBOX => Met::SixWay { axis },
         runtime::KINETIC_BRIDGE => Met::BridgeSource { facing },
         runtime::KINETIC_BRIDGE_DESTINATION => Met::BridgeDestination { facing },
+        id if runtime::is_inline_clutch(id) => Met::InlineClutch {
+            axis,
+            speed: SpeedClass::from_state(get("speed")),
+            couples: runtime::clutch_couples(
+                id == runtime::INVERTED_CLUTCH,
+                get("powered") == "true",
+            ),
+        },
         _ => match parse_state(text) {
             Some(live) => Met::Kinetic {
                 axis: live.axis,
@@ -398,6 +407,39 @@ impl mod_api::BlockPart for BridgeLink {
     }
 }
 
+/// The inverted clutch's redstone-input part: upstream
+/// `InvertedClutchBlock.neighborChanged` compares `powered` with
+/// `hasNeighborSignal(pos)` and cycles the state on a change. At ee172b7 the
+/// `neighbor_changed_v2` part hook carries both the signal reads and the
+/// block write (`LevelWriteHost`).
+#[derive(Clone, Copy, Debug)]
+struct InvertedClutchPart;
+
+/// Raw `BlockUpdateFlags` bits: NEIGHBORS (1) | CLIENTS (2), the vanilla
+/// `2 | 16` neighbour update upstream's `setBlock(pos, state, 2 | 16)` sends.
+const CLUTCH_UPDATE_FLAGS: i32 = 3;
+
+#[mod_api::horizon_part]
+impl mod_api::BlockPart for InvertedClutchPart {
+    fn neighbor_changed_v2(
+        &self,
+        level: &mut dyn LevelWriteHost,
+        event: &mut NeighborChangedV2Event,
+    ) {
+        let pos = [event.pos.x, event.pos.y, event.pos.z];
+        let signal = level.has_neighbor_signal(pos);
+        let powered = level.state_property(event.state, "powered") == Some("true");
+        if powered != signal {
+            level.set_block_property(
+                pos,
+                "powered",
+                runtime::powered_from_signal(signal),
+                CLUTCH_UPDATE_FLAGS,
+            );
+        }
+    }
+}
+
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _context: &RegistrationContext) {
@@ -414,6 +456,8 @@ impl Hooks for Mod {
         r.block_part(key, BridgeLink);
         let key = r.block_key(runtime::KINETIC_BRIDGE_DESTINATION);
         r.block_part(key, BridgeLink);
+        let key = r.block_key(runtime::INVERTED_CLUTCH);
+        r.block_part(key, InvertedClutchPart);
         let gearbox_items = [
             (
                 runtime::PARALLEL_GEARBOX,
@@ -446,6 +490,7 @@ impl Hooks for Mod {
                 || runtime::is_parent_kinetic(name)
                 || runtime::is_crank_wheel(name)
                 || runtime::is_junction(name)
+                || runtime::is_inline_clutch(name)
         };
         if !relevant(new_name) && !relevant(old_name) {
             return;

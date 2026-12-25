@@ -717,6 +717,75 @@ if [ -f "$SHOT_DIR/bridge-wrong-facing.png" ]; then
 fi
 ctl command "gamemode creative" >/dev/null 2>&1 || true
 
+echo "== slice 21: the inverted clutch (redstone-powered coupling) =="
+# Upstream InvertedClutchBlock extends ClutchBlock: neighborChanged sets POWERED
+# from hasNeighborSignal(pos), and the inverted clutch relays rotation only
+# while powered - the inverse of the parent clutch's powered=false pass
+# condition. Our rig puts an inverted clutch between a fwd parent shaft and a
+# shear pin, with a lever directly above it as the redstone source. The same
+# rig with create_reborn:clutch is the differential: unpowered passes fwd,
+# powered stops. Both conversion recipes are crafted in craft_check.py's 2x2
+# grid (result ids/counts and ingredient consumption asserted).
+setblock "8 100 38 create_reborn:shaft[axis=x,speed=fwd]"
+setblock "9 100 38 createconnected:inverted_clutch[axis=x,powered=false]"
+setblock "10 100 38 createconnected:shear_pin[axis=x,speed=stop]"
+setblock "9 101 38 minecraft:lever[face=floor,facing=north,powered=false]"
+ctl wait 30 >/dev/null
+expect_state 9 100 38 'createconnected:inverted_clutch[axis=x,powered=false]' "inverted clutch starts unpowered"
+expect_state 10 100 38 'createconnected:shear_pin[axis=x,speed=stop' "pin stops behind the unpowered inverted clutch"
+# Flip the lever on: the redstone signal must drive powered=true on the clutch,
+# which then couples the shaft through to the pin.
+setblock "9 101 38 minecraft:lever[face=floor,facing=north,powered=true]"
+ctl wait 30 >/dev/null
+expect_state 9 101 38 'minecraft:lever[face=floor,facing=north,powered=true]' "lever is powered"
+expect_state 9 100 38 'createconnected:inverted_clutch[axis=x,powered=true]' "redstone signal drove powered=true on the inverted clutch"
+expect_state 10 100 38 'createconnected:shear_pin[axis=x,speed=fwd]' "powered inverted clutch forwards the shaft"
+inv_reply=$(ask "ccp_speed" "ccp speed 10 100 38")
+echo "inverted clutch /ccp speed reply: '$inv_reply'"
+case "$inv_reply" in
+    *"ccp_speed createconnected:shear_pin at 10 100 38 rpm=32 class=fwd"*) echo "OK /ccp exact readout through the powered inverted clutch" ;;
+    *) fail "expected exact ccp_speed fwd readout through the powered inverted clutch, got: '$inv_reply'" ;;
+esac
+ctl command "execute in minecraft:the_end run tp @s 11.5 101.0 36.5 90 15" >/dev/null
+ctl wait 5 >/dev/null
+ctl screenshot "$SHOT_DIR/inverted-clutch.png" >/dev/null 2>&1 || echo "inverted-clutch screenshot failed (parsed states above remain primary)"
+if [ -f "$SHOT_DIR/inverted-clutch.png" ]; then
+    sha256sum "$SHOT_DIR/inverted-clutch.png"
+    echo "SHOT:$SHOT_DIR/inverted-clutch.png"
+fi
+# Flip the lever off: powered returns to false and the pin drains to stop.
+setblock "9 101 38 minecraft:lever[face=floor,facing=north,powered=false]"
+ctl wait 30 >/dev/null
+expect_state 9 100 38 'createconnected:inverted_clutch[axis=x,powered=false]' "inverted clutch returned to unpowered"
+expect_state 10 100 38 'createconnected:shear_pin[axis=x,speed=stop' "pin drained when the lever flipped off"
+# Differential on the parent clutch, same geometry: unpowered passes fwd,
+# powered stops (a constant answer fails one of the two).
+setblock "8 100 40 create_reborn:shaft[axis=x,speed=fwd]"
+setblock "9 100 40 create_reborn:clutch[axis=x,powered=false,speed=stop]"
+setblock "10 100 40 createconnected:shear_pin[axis=x,speed=stop]"
+ctl wait 30 >/dev/null
+expect_state 10 100 40 'createconnected:shear_pin[axis=x,speed=fwd]' "unpowered parent clutch passes fwd"
+setblock "9 100 40 create_reborn:clutch[axis=x,powered=true,speed=fwd]"
+ctl wait 30 >/dev/null
+expect_state 10 100 40 'createconnected:shear_pin[axis=x,speed=stop' "powered parent clutch stops the pin"
+# Loot table: a survival pickaxe break of the inverted clutch drops exactly 1.
+ctl command "gamemode survival" >/dev/null 2>&1 || true
+ctl command "clear @s" >/dev/null
+ctl give minecraft:iron_pickaxe 1 >/dev/null
+ctl wait 10 >/dev/null
+select_held minecraft:iron_pickaxe || fail "could not hold the pickaxe for the inverted clutch loot break"
+setblock "6 100 38 createconnected:inverted_clutch[axis=x,powered=false]"
+ctl wait 10 >/dev/null
+ctl command "execute in minecraft:the_end run tp @s 6.5 101.0 38.5" >/dev/null
+ctl wait 5 >/dev/null
+ctl look-at-block 6 100 38 >/dev/null 2>&1 || true
+clutch_broken=$(ctl break 6 100 38)
+echo "inverted clutch break reply: $(echo "$clutch_broken" | jq -c '{block,block_before,drops}')"
+clutch_own=$(echo "$clutch_broken" | jq -r '.drops["createconnected:inverted_clutch"] // 0')
+echo "inverted_clutch drops from survival break: $clutch_own"
+[ "$clutch_own" = "1" ] || fail "expected exactly 1 inverted_clutch from its loot table, break dropped $clutch_own"
+ctl command "gamemode creative" >/dev/null 2>&1 || true
+
 echo "== slice 10: the lateral relay of the gearbox family =="
 # A six-way gearbox relays between ANY two of its six faces, not only the
 # opposite pair: a pin south of it is driven by a shaft west of it. The second
@@ -1349,5 +1418,5 @@ if [ -f "$SHOT_DIR/gearbox-drop.png" ]; then
 fi
 ctl command "gamemode creative" >/dev/null 2>&1 || true
 
-echo "PASS: createconnected shear pin (mirrors coaxial create_reborn neighbours: axial, facing, belt run and the machine kinetics saw/crushing wheel/millstone; water-wheel filler/perpendicular/disconnected controls stop; drained on removal) + crank family (both wheels crafted from parent items and consumed, handle side derived at placement axis=x facing=east vs axis=y facing=up, a cogwheel neighbour prefers its rotation axis while sneaking keeps the clicked face, turned crank drives its pin rpm=32 fwd, control crank stays stop, release drains, second use re-arms, loot drops itself) + gearbox derivatives (all four recipes crafted in a real table from parent items and consumed, cross connector forwards perpendicular to its axis and isolates its axis face, parallel gearbox relays inverted with no shaft on its axis, six-way relays inverted on side and axis faces, kinetic bridge makes its destination, forwards along facing and removes both halves together) + encased cross connector (andesite and brass casing clicks read the encased variant with the axis kept and one casing consumed, the encased cross forwards the same class and isolates its axis face, its loot drops the plain cross, a sneak wrench click strips it back) + wrench turn (a non-sneak wrench click turns the cross axis around the clicked face, the turned cross forwards what it isolated, a second click turns it back, a stick does not turn, the encased cross turns too and a sneak wrench still strips it) + sneak-wrench dismantle (a sneak wrench click destroys the plain cross and gives its drop to a survival player while a creative player gets none; the non-sneak click turns instead) + vertical gearbox items (a horizontal parallel or six-way gearbox drops its vertical item variant in survival, the vertical axis drops the block itself, proved as an axis pair; the variant places its gearbox)"
+echo "PASS: createconnected shear pin (mirrors coaxial create_reborn neighbours: axial, facing, belt run and the machine kinetics saw/crushing wheel/millstone; water-wheel filler/perpendicular/disconnected controls stop; drained on removal) + crank family (both wheels crafted from parent items and consumed, handle side derived at placement axis=x facing=east vs axis=y facing=up, a cogwheel neighbour prefers its rotation axis while sneaking keeps the clicked face, turned crank drives its pin rpm=32 fwd, control crank stays stop, release drains, second use re-arms, loot drops itself) + gearbox derivatives (all four recipes crafted in a real table from parent items and consumed, cross connector forwards perpendicular to its axis and isolates its axis face, parallel gearbox relays inverted with no shaft on its axis, six-way relays inverted on side and axis faces, kinetic bridge makes its destination, forwards along facing and removes both halves together) + encased cross connector (andesite and brass casing clicks read the encased variant with the axis kept and one casing consumed, the encased cross forwards the same class and isolates its axis face, its loot drops the plain cross, a sneak wrench click strips it back) + wrench turn (a non-sneak wrench click turns the cross axis around the clicked face, the turned cross forwards what it isolated, a second click turns it back, a stick does not turn, the encased cross turns too and a sneak wrench still strips it) + sneak-wrench dismantle (a sneak wrench click destroys the plain cross and gives its drop to a survival player while a creative player gets none; the non-sneak click turns instead) + vertical gearbox items (a horizontal parallel or six-way gearbox drops its vertical item variant in survival, the vertical axis drops the block itself, proved as an axis pair; the variant places its gearbox) + inverted clutch (both conversion recipes crafted in a 2x2 grid from the parent's clutch and back with ingredients consumed; a lever's redstone signal sets powered=true on the inverted clutch and the pin reads fwd with exact /ccp rpm=32 class=fwd; flipping the lever off returns powered=false and drains the pin to stop; the parent clutch differential passes fwd unpowered and stops powered; survival pickaxe break drops exactly 1 inverted clutch)"
 exit 0

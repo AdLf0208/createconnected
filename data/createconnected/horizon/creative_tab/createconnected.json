@@ -11,7 +11,8 @@
     "createconnected:six_way_gearbox",
     "createconnected:kinetic_bridge",
     "createconnected:vertical_parallel_gearbox",
-    "createconnected:vertical_six_way_gearbox"
+    "createconnected:vertical_six_way_gearbox",
+    "createconnected:inverted_clutch"
   ],
   "title": "itemGroup.createconnected.main"
 }

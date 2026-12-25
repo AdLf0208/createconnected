@@ -1,11 +1,11 @@
-# Package receipt — createconnected 0.1.16
+# Package receipt — createconnected 0.1.17
 
 | field | value |
 |---|---|
-| version | `0.1.16` |
+| version | `0.1.17` |
 | file | `createconnected.hmod` |
-| bytes | 71,443 |
-| sha256 | `595853de9856f1b38792c7a5e3a0556b7b65fc6255e7743cdf9cae0d4dc8b9ab` |
+| bytes | 77,566 |
+| sha256 | `3014befebea9c6c244d394f36535d2ea22389e98848d395d89565a1f949e3f75` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `ee172b7b26ebc080a62d0914363e5e3c4de68c84` |

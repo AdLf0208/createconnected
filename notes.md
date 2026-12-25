@@ -111,7 +111,8 @@ overstressed."
 | encased cross connector variants (andesite/brass) | tested (slice 11) — a casing click on `cross_connector[axis=y]` reads `andesite_encased_cross_connector[axis=y]` / `brass_encased_cross_connector[axis=y]` (axis kept, one casing consumed), the encased cross forwards the same pin class and isolates its axis face, its loot drops the plain cross, a sneak wrench click strips it back (e2e phase, see Verification) |
 | wrench turn on the cross family (plain + encased, upstream `IWrenchable`) | tested (slice 12) — a non-sneak wrench click turns `axis` 90 degrees around the clicked face (east click: y -> z, then z -> y), a click on the block's own axis keeps it, the turned cross forwards the y shaft it isolated before, the same click with a stick turns nothing, the encased variant turns with its id kept and a sneak wrench still strips it; slice 13: a sneak wrench click on the plain cross destroys it and gives its drop to a survival player (inventory 0 -> 1), a creative player gets none (0 -> 0), and the non-sneak click on the same block still turns it instead; slice 14: the sneak-wrench destroy extends to the parallel/six-way gearboxes and both bridge halves (survival parallel 0 -> 1, creative six-way 0 -> 0, a non-sneak click leaves the gearbox and its relay, the bridge destination retargets its source); slice 15: the turn extends to the pillar gearboxes — an east click turns `parallel_gearbox[axis=y]` to `axis=z` and its pin above goes stop -> rev through the now-shaft up face, a second click turns it back (pin drains), an own-axis click and a stick click keep `axis=y`, and `six_way_gearbox[axis=z]` clicked up reads `axis=x` |
 | vertical parallel/six-way item variants | not ported — item model shapes only (the gearbox blocks themselves are carried); no behaviour is attached to them |
-| remaining kinetics (clutches beyond the parent's, vessels, silo/vault, battery, dashboard, linked redstone, packager/interface kin) | `blocked(parent-surface: create_reborn:<specific id>)` per table above |
+| inverted_clutch (1 block, 1 loot table, 2 conversion recipes) | tested (slice 21) — both 2x2 conversion recipes crafted from `create_reborn:clutch` and back with ingredients consumed, redstone lever drives `powered=true` and the pin reads `[axis=x,speed=fwd]` with exact `/ccp` `rpm=32 class=fwd`, lever off drains to `stop`, opposite parent-clutch differential (`powered=false` passes `fwd`, `powered=true` stops), survival pickaxe break drops exactly 1 |
+| remaining kinetics (centrifugal/freewheel/overstress clutches beyond the parent's, vessels, silo/vault, battery, dashboard, linked redstone, packager/interface kin) | `blocked(parent-surface: create_reborn:<specific id>)` per table above |
 | crank_wheel / large_crank_wheel (2 blocks, 2 recipes, 2 loot tables) | tested — survival-grid craft x2 with ingredients consumed, place + readback, handle side and axis derived at placement (east face -> `[axis=x,facing=east]`, floor -> `[axis=y,facing=up]`), a neighbouring `cogwheel[axis=y]` prefers y (west look -> `[axis=y,facing=up]`) while sneaking keeps the clicked face, turned wheel drives its coaxial pin `fwd` with `/ccp` exact `rpm=32`, un-clicked control stays `stop`, release drains, second use re-arms, pickaxe loot exactly 1 (e2e phases, see Verification); slice 7: placed into water `waterlogged=true` vs dry `false`, empty bucket drains to `waterlogged=false` + 1 water bucket, water bucket fills to `true` + 0 water buckets, a removed waterlogged wheel leaves `minecraft:water` |
 | remaining kinetics (gearboxes beyond the derivatives, clutches, vessels, silo/vault, battery, dashboard, linked redstone, packager/interface kin) | `blocked(parent-surface: create_reborn:<specific id>)` per table above |
 | remaining recipes/loot/lang (275 recipes, 108 blocks) | not ported — land family by family as the parent surface grows |
@@ -1946,3 +1947,113 @@ test (61 total). Pin re-cut to Horizon ee172b7 + mixins 4b21053b, game 26.4.1,
 launcher 0.2.123. Harness: verified y=99 floor fill with retry, ender dragon
 killed and asserted gone at launch, slice-19 wrong-facing phase with the
 correct-destination differential and frame.
+
+## Slice 20 (evidence-only blocked re-verification; 0.1.16 delivered, no bump): brake/overstress, shear-pin cutting and clone-item face at ee172b7
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/none (no Rust change)
+
+- **Gate (2026-12-24):** `licence-gate.py createconnected` exit 0
+  (`AGPL-3.0-or-later status=ported-partial -> dispatchable`);
+  `dispatch-gate.py createconnected` exit 0 (`OURS on main: publish an Update,
+  never an Add`). Manifest already on the campaign pin (`0.1.16`, game 26.4.1,
+  horizon `ee172b7…`, mixins `4b21053b…`) - no re-cut, no bump. Delivered
+  package: 71,443 B sha256 `595853de9856f1b38792c7a5e3a0556b7b65fc6255e7743cdf9cae0d4dc8b9ab`;
+  registry `main` head: 0.1.16 with the same sha256; no open GitHub PR or
+  GitLab MR -> next unused version would be 0.1.17 (not used: no product
+  change). Gate + grep log:
+  `ports/_shared/evidence/createconnected-topup/gate-slice20-recheck-ee172b7.log`.
+- **Parent surface re-check (`ports/create_reborn` 0.1.41, ee172b7, read-only):**
+  `grep -rn 'brake' ports/create_reborn/{src,data}` = 0 hits (exit 1);
+  `grep -rn 'register_recipe_type' …` = 0 hits (exit 1) with the saw reading
+  the static `sawing_for` table (`src/runtime.rs:680`, `SAWING` in
+  `src/runtime/sawing.rs`); `grep -rn
+  'stress_impact\|StressImpact\|consumer\|overstress' …` = 2 hits, both
+  comments (`src/lib.rs:1140`, `src/runtime.rs:491`: "Stress *impact* is not
+  modelled (no landed consumer takes stress)"); `grep -rni
+  'zinc\|brass_ingot\|iron_sheet' ports/create_reborn/data` = 0 hits.
+- **Jar census re-derived** (`create_connected-1.3.4-mc1.21.1.jar` sha256
+  `3b270005…6ffe`): `data/create_connected/recipe/crafting/kinetics/brake.json`
+  (`create:andesite_casing` + `create:shaft` + `minecraft:redstone` +
+  `minecraft:obsidian` -> `create_connected:brake`), `blockstates/brake.json`
+  (`axis` x `powered`); `data/create/recipe/cutting/shaft.json`
+  (`create:cutting`, `processing_time: 200`, `create:shaft` -> shear pin).
+- **ee172b7 clone-item gap re-checked:** `CloneItemStackEvent`
+  (`ports/_shared/sdk/ee172b7/crates/horizon-mod-vocab/generated/mod_api_generated.rs:19846-19852`)
+  carries `dimension, pos, block, state, include_data` only; `surface.json` has
+  0 stamped `block_clone_item` hooks. The bridge clone-item face stays
+  `blocked(clone-face-not-in-hook)`.
+- **Coverage re-check (fresh evidence, same symbols):**
+
+  | Family | Status at `create_reborn` 0.1.41 / ee172b7 (2026-12-24) |
+  |---|---|
+  | brake | `blocked(parent-surface: create_reborn stress consumer/overstress model)` |
+  | shear_pin overstress snap | `blocked(parent-surface: create_reborn stress model)` |
+  | shear_pin recipe (cutting/shaft) | `blocked(parent-surface: create_reborn:mechanical_saw)` |
+  | kinetic_bridge clone-item face | `blocked(clone-face-not-in-hook)` |
+  | 19 landed slices (61 unit tests, 8 frames, run 51608954220) | `tested` — unchanged |
+
+- **Verdict:** no bump, no hosted run, no publish: an inert brake or invented
+  cutting machine is refused by the add-on rule, and the brief's alternative
+  (crank handle side, upstream `facing`) was already carried in slices 5-6.
+  0.1.16 stays delivered. Report: `var/migration/slice-createconnected-hy4.md`.
+
+Visual: headless (no in-game leg ran this slice: pin-gated blocked re-verification with no product change and no e2e dispatch, so there was no frame to capture), no frames, no visual claim
+
+CI: backend=none (no CI dispatch: pin-gated blocked re-verification with no product change and no in-game assertion to run; licence/dispatch/registry/main/package gates and parent/jar grep evidence only, no hosted ladder or e2e job was dispatched); single backend: no other backend tried
+
+CF (slice 20, evidence-only): not-applicable (blocked re-verification with no product change, no version bump and no publish; the delivered 0.1.16 package sha256 595853de9856f1b38792c7a5e3a0556b7b65fc6255e7743cdf9cae0d4dc8b9ab is unchanged)
+
+### Changelog
+
+None: evidence-only. No package byte changed; 0.1.16 stays delivered and the
+brake/overstress, shear-pin cutting recipe and clone-item face rows keep their
+exact `blocked(...)` symbols.
+
+## Next slice
+
+Carry `createconnected:inverted_clutch` — the one remaining recipe family whose ingredients bind entirely to the parent's landed surface. Exact gap line: the coverage row `remaining kinetics (clutches beyond the parent's, ...)` → `blocked(parent-surface: create_reborn:<specific id>)`, narrowed to `createconnected:inverted_clutch` ↔ `create_reborn:clutch`: both conversion recipes (`data/create_connected/recipe/crafting/kinetics/inverted_clutch_from_conversion.json`, `clutch_from_conversion.json`) take/return `create_reborn:clutch` (block/item landed in `ports/create_reborn/data/create_reborn/horizon/block/clutch.json`, `item: true`), and the jar carries `assets/create_connected/blockstates/inverted_clutch.json` (`axis` x `powered`) plus its loot table. It fits `deep` as an agent port on the existing kinetic-pin glue: the inverted clutch's `powered` state is derived from redstone input and read as the inverse of the parent clutch's `powered=false` pass condition, so no absent parent stress or recipe-type surface is needed. In-game assertion: place `createconnected:inverted_clutch[axis=x]` between a `create_reborn:shaft[axis=x,speed=fwd]` and a `createconnected:shear_pin[axis=x]`, power it with a lever and read `ctl block` on the pin to assert `createconnected:shear_pin[axis=x,speed=fwd]`; flip the lever off and assert `ctl block` reads `createconnected:shear_pin[axis=x,speed=stop]` while the same differential on `create_reborn:clutch` passes `fwd` unpowered and stops powered; also craft both conversion recipes in a real 2x2 grid asserting result ids/counts and ingredient consumption.
+
+## Slice 21 (0.1.17): the inverted clutch (redstone-powered coupling)
+
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+
+- **Pin / gate (2026-12-25):** manifest already at ee172b7 + mixins 4b21053b, game 26.4.1, launcher 0.2.123 (re-cut in slice 19; no re-cut, no double-bump). `licence-gate.py createconnected` exit 0 (`AGPL-3.0-or-later status=ported-partial -> dispatchable`); `dispatch-gate.py createconnected` exit 0 (`OURS on main: publish an Update, never an Add`). Registry `main` head: 0.1.16 (sha256 `595853de9856f1b38792c7a5e3a0556b7b65fc6255e7743cdf9cae0d4dc8b9ab`), no open GitHub `submit/createconnected-*` PR and no open GitLab MR (project 89912220) -> next unused version **0.1.17**. Delivered package at the gate: 71,443 B sha256 `595853de…b9ab`; `verify-sdk-package.py` exit 0 (61 tests, clippy 0 warnings). Gate log: `ports/_shared/evidence/createconnected-topup/gate-slice21.log`. `repin-port.sh --check` failed with a SyntaxError (line 55 unmatched `)` in campaign tooling), read-only and not needed: the manifest is already on ee172b7 and `.horizon/sdk` is staged.
+- **Jar census (re-derived):** `create_connected-1.3.4-mc1.21.1.jar` sha256 `3b270005…6ffe`: `assets/create_connected/blockstates/inverted_clutch.json` (`axis` x `powered`, 6 variants with the same axis rotations as this port's generated blockstates), `data/create_connected/recipe/crafting/kinetics/inverted_clutch_from_conversion.json` and `clutch_from_conversion.json` (both shapeless, swapping `create:clutch` and `create_connected:inverted_clutch`), `data/create_connected/loot_table/blocks/inverted_clutch.json`, lang `"Inverted Clutch"` and the ponder summary "Inverted Clutches will not relay rotation... unless they are powered by Redstone".
+- **Upstream rule (clean-room read, public repo tag `1.3.4-mc1.21.1`, commit 741c951e):** `InvertedClutchBlock extends ClutchBlock`; `neighborChanged` compares `POWERED` with `worldIn.hasNeighborSignal(pos)`, cycles `POWERED` and detaches kinetics. The parent's `create_reborn:clutch` passes rotation while `powered=false` and breaks the line while `powered=true` (`ports/create_reborn/src/runtime.rs`); the inverted clutch is that condition reversed.
+- **Rule (runtime.rs, 5 new tests, 66 total):** `INVERTED_CLUTCH`, `PARENT_CLUTCH`, `clutch_couples(inverted, powered)` (`inverted == powered`), `powered_from_signal(signal)`, `is_inline_clutch(id)`, and a new `Met::InlineClutch { axis, speed, couples }` arm in `walk`: a coupled clutch continues the path straight along its axis, and a coupled parent clutch with no far neighbour still serves as a kinetic landing from its own `speed` (regression for slice 2's `(0,100,25)` rig); our inverted clutch declares no `speed`, so it never masks the other end. `shaft_towards` covers `INVERTED_CLUTCH` on its own axis.
+- **Glue (lib.rs):** the new `InvertedClutchPart` (`#[mod_api::horizon_part]` on `BlockPart::neighbor_changed_v2`) reads `level.has_neighbor_signal(pos)` and writes `powered` through `LevelWriteHost::set_block_property` with `CLUTCH_UPDATE_FLAGS = 3` (NEIGHBORS | CLIENTS bits), attached to `createconnected:inverted_clutch` in `register`. `met_from_state` classifies both inline clutches; `block_changed` marks their dimension dirty (which re-solves tracked pins).
+- **Content:** `inverted_clutch` block (`iron_block` template, `axis` enum + `powered` boolean, `item: true`), loot table, pickaxe tag, creative tab, both conversion recipes from `create_reborn:clutch` and back; textures, two models, 6 blockstate variants, item model and lang regenerated by `tools/gen_assets.py` (`--check` clean, 52 generated files; 13 generated PNGs, 0 identical to the jar's 75 texture entries).
+- **Harness (tools/e2e.sh + craft_check.py):** slice-21 phase at (8,100,38)/(9,100,38)/(10,100,38) with a lever above at (9,101,38), the parent-clutch differential at z=40, loot break at (6,100,38), frame `inverted-clutch.png` in the same default leg; `craft_check.py` crafts both conversion recipes in the 2x2 grid, asserting result ids/counts and ingredient consumption. Global `SELFTEST=1` still inverts at slice 7's waterlogged phase (as in prior slices); this phase's fail-capability is the lever-on/off before/after differential, the exact `/ccp` readout and the opposite parent-clutch differential.
+
+### Upstream defects fixed
+
+1. **Recipe ingredient shape (1.21.1 vs 26.4.1):** the jar's two conversion recipes write `"ingredients": [{ "item": "..." }]`, the pre-1.21.2 object form. Horizon 26.4.1 expects the bare id string (as every other recipe in this port already uses). Carried over verbatim, the recipes were skipped at data load (measured on hosted run 51690901935: `create_reborn:clutch -> inverted_clutch (conversion) -> null (grid {"100": "create_reborn:clutch"})`). The port ships `"ingredients": [ "create_reborn:clutch" ]` and `[ "createconnected:inverted_clutch" ]`, so both conversions craft in game.
+2. **Loot table shape (1.21.1 vs 26.4.1):** the jar's `inverted_clutch` loot table writes `"conditions": [...]` plus `bonus_rolls` and `random_sequence`. Horizon 26.4.1's block loot tables use one `"condition": {"type": "minecraft:survives_explosion"}` (as all other loot tables in this port). Carried verbatim, a survival pickaxe break yielded `drops: {}` (hosted run 51686795349). The port ships the 26.4.1 single-condition shape, and the break now drops exactly 1.
+
+### Red first (hosted, GitHub Actions)
+
+- fmt-only red **51681375116** @ `c542950` (one `assert!` rustfmt diff in the new test, applied verbatim) and compile red **51682366191** @ `8578607` (fmt red on a trailing blank line in the red stub; applied) and **51684125309** @ `b8e7025` (`E0107` `NeighborChangedV2Event<'_>` has 0 lifetime params; `E0658` `const fn is_inline_clutch` cannot call non-const `PartialEq` on `&str`); both fixed in the branch.
+- Unit red **51686298427** @ `53f8b5f`: fmt `EXIT:0`; unit `EXIT:101` - `test result: FAILED. 61 passed; 5 failed`, exactly the five new tests (`an_inverted_clutch_couples_only_while_powered`, `a_powered_inverted_clutch_passes_a_driving_shaft`, `the_parent_clutch_keeps_its_unpowered_pass_condition`, `a_coupled_parent_clutch_with_no_far_neighbour_keeps_its_own_speed`, `an_inverted_clutch_has_a_shaft_towards_its_own_axis`); e2e skipped by `needs: ladder`.
+- Intermediate e2e reds kept honestly (ladder green each time): **51686795349** @ `dc3d8b0` (loot table 1.21.1 shape -> `drops: {}`), **51690901935** @ `c67572d` (conversion recipe 1.21.1 ingredient object -> no result).
+
+### Green (hosted, GitHub Actions)
+
+- run **51693081424** @ `70d83b4` (`https://github.com/AdLf0208/createconnected/actions/runs/51693081424`, branch `test/github-actions-createconnected`, `ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04`): fmt `EXIT:0`; unit `test result: ok. 66 passed; 0 failed` `EXIT:0`; clippy `EXIT:0` (**0 warnings**); package built twice `BUILD_CMP=identical` (**77,566 B**, sha256 `3014befebea9c6c244d394f36535d2ea22389e98848d395d89565a1f949e3f75`), `CHECK_EXIT=0`, `FITS_EXIT=0` (`SDK_PIN=ee172b7…`); e2e default `PASS` + `EXIT:0`; inverted `SELFTEST=1` leg `FAIL` + `EXIT:1` naming the observed `createconnected:crank_wheel[axis=y,facing=up,speed=stop,waterlogged=true]` against the inverted `waterlogged=false`; `SHOT_GATE=PASS frames=9`.
+- **In game (same default leg, slice-21 phase):** `createconnected:inverted_clutch[axis=x,powered=false]` behind a fwd shaft leaves the pin `speed=stop`; the powered lever drives `powered=true` and the pin reads `createconnected:shear_pin[axis=x,speed=fwd]`, with `/ccp speed 10 100 38` replying exactly `ccp_speed createconnected:shear_pin at 10 100 38 rpm=32 class=fwd`; flipping the lever off returns `powered=false` and drains the pin to `stop`; the parent-clutch differential passes `fwd` unpowered and stops powered; both conversion recipes craft in the 2x2 grid (`create_reborn:clutch -> createconnected:inverted_clutch -> create_reborn:clutch`) with result ids/counts and ingredient consumption asserted; survival pickaxe break drops exactly 1 `inverted_clutch`.
+- **Delivered:** `createconnected.hmod` 77,566 B sha256 `3014befebea9c6c244d394f36535d2ea22389e98848d395d89565a1f949e3f75`, deployed by `gh-slice.sh mirror` from `hmod-package-51693081424`.
+
+Visual: Visual: screenshots read-open 9 frame(s), sha256 04ad97847456e6755dd20f636f714c6d49a16f03d9a618ee3b4085776b6b022a, b5bd4912d970f8896749c5dfed3987c23f837e7a95bd63d45ec069d0c48749c3, d0b2e8488588acdc0e6390046111b5998a9ffd0d2d574ad86a03ce36c5f622dd, 93c8a9bcd470009558e59bc456d01144957f38621a155f3cb3be343733e2127d, 2a5736501445a658d7f746e5373755ea9f0ead4334153e074e36f0f6f33bd7f1, 3adf6a9bcd43d5b8eaf2c63f59b61cdce340b7c2c4470683863f436947dd0c21, 0d8a003fe2b1e7005617073f31bf970dd39ea2c68e542a8add646d635da3c626, 1b544be8cad923506b3920e12f25e31f258605cb929644ce0eb916a804d9e2d6, d4f1313d4533993be7a0a928cf406d66428ec8f6e498309fa4df2aa451e76775, verdict recorded, PNGs deleted
+
+The nine frames (`bridge-blocked`, `bridge-wrong-facing`, `crank`, `encased`, `gearbox-drop`, `gearbox-turn`, `inverted-clutch`, `lateral`, `shear-pin`) were each read-open against the parsed assertions of the same default leg; all agree and none contradicts. `inverted-clutch.png` shows the slice-21 setblock lines at 8/9/10,100,38 and 9,101,38 with the chat transcript `ccp_speed createconnected:shear_pin at 10 100 38 rpm=32 class=fwd`; `crank.png` shows the turned crank with `ccp_speed ... at 1 100 50 rpm=32 class=fwd`; `encased.png` the encased cross rig with the casing give; `gearbox-drop.png` the placed vertical gearbox; `gearbox-turn.png` the turned parallel gearbox with the pin above; `lateral.png` the six-way rig with `rpm=-32 class=rev`; `bridge-wrong-facing.png` the correct-destination differential; `bridge-blocked.png` the blocked front; `shear-pin.png` the survival loot phase. Verdict text: `ports/_shared/evidence/createconnected/shots-51693081424/shots-verdict.txt`; manifest with the same hashes beside it.
+
+CI: CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04, push-triggered green run 51693081424 on test/github-actions-createconnected; the red ladder runs 51681375116 / 51682366191 / 51684125309 / 51686298427 and intermediate e2e runs 51686795349 / 51690901935 also ran GitHub-hosted); single backend: no other backend tried
+
+CF: pending publication
+
+### Changelog
+
+0.1.17: the inverted clutch is carried with its redstone-driven `powered` state and both shapeless conversion recipes against `create_reborn:clutch`. It relays rotation along its axis only while powered, the inverse of the parent clutch's `powered=false` pass condition (`InvertedClutchPart::neighbor_changed_v2`, `Met::InlineClutch`, `clutch_couples`), proved in game with a lever on/off differential, an exact `/ccp` readout, the opposite parent-clutch differential, both 2x2 conversion crafts and its survival loot. The jar's 1.21.1 recipe-ingredient object and 1.21.1 loot-table condition shape were corrected to 26.4.1 forms. 66 unit tests (5 new).
+
+## Next slice
+
+Re-check the remaining blocked rows at the next `create_reborn` pin: `blocked(parent-surface: create_reborn stress consumer/overstress model)` (brake and shear-pin overstress snap), `blocked(parent-surface: create_reborn:mechanical_saw)` (shear-pin cutting recipe — parent saw still reads its compiled `sawing_for` table with 0 `register_recipe_type`), `blocked(clone-face-not-in-hook)` (encased cross clone item) and the remaining `createconnected` clutch variants (`centrifugal_clutch`, `freewheel_clutch`, `overstress_clutch`) which bind to absent parent stress/RPM-threshold surfaces. The next workable family is the freewheel clutch's direction threshold if the parent ever exposes signed RPM to an addon; until then an honest pin re-check with exact grep evidence is the deliverable. In-game assertion when unblocked: place `createconnected:freewheel_clutch[axis=x]` between a `create_reborn:shaft[axis=x,speed=rev]` and a `createconnected:shear_pin[axis=x]`, configure the accepted direction and assert `ctl block` on the pin reads `stop` for the wrong direction and `rev` for the configured one.

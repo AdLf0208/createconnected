@@ -9,6 +9,7 @@
     "createconnected:parallel_gearbox",
     "createconnected:six_way_gearbox",
     "createconnected:kinetic_bridge",
-    "createconnected:kinetic_bridge_destination"
+    "createconnected:kinetic_bridge_destination",
+    "createconnected:inverted_clutch"
   ]
 }

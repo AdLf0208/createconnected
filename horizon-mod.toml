@@ -1,6 +1,6 @@
 id = "createconnected"
 name = "Create: Connected"
-version = "0.1.16"
+version = "0.1.17"
 description = """Create: Connected for Horizon — a clean-room rewrite. The shear pin, a
 single-use coaxial connector bound to Create Reborn's whole landed kinetic set
 (parent id create_reborn), plus the crank family: crank_wheel and
@@ -27,7 +27,7 @@ destroyed with its own drops (upstream destroyBlock(pos, true)), and a
 destination half facing elsewhere counts as blocked, not corrected in place. The cross connector can be encased with the parent's
 andesite or brass casing (upstream EncasableBlock): it forwards identically in
 either form, the casing click consumes one casing, the encased loot drops the
-plain cross, and a sneak wrench click strips the casing. A non-sneak wrench click turns either cross form's axis around the clicked face (upstream IWrenchable), and turns the pillar gearbox derivatives the same way. A sneak wrench click on a junction destroys it, giving its drop to a survival player (upstream IWrenchable.onSneakWrenched); a creative player gets none, and a bridge destination retargets its still-valid source. A horizontal parallel or six-way gearbox drops its vertical item variant (upstream getDrops), while the vertical axis drops the block itself; the variant item places its gearbox. The pin's upstream recipe (cut from a shaft on a
+plain cross, and a sneak wrench click strips the casing. A non-sneak wrench click turns either cross form's axis around the clicked face (upstream IWrenchable), and turns the pillar gearbox derivatives the same way. A sneak wrench click on a junction destroys it, giving its drop to a survival player (upstream IWrenchable.onSneakWrenched); a creative player gets none, and a bridge destination retargets its still-valid source. A horizontal parallel or six-way gearbox drops its vertical item variant (upstream getDrops), while the vertical axis drops the block itself; the variant item places its gearbox. The inverted clutch is carried with its redstone-driven `powered` state and both shapeless conversion recipes against `create_reborn:clutch`: unlike the parent clutch, it relays rotation only while powered. The pin's upstream recipe (cut from a shaft on a
 mechanical saw) and its overstress snap remain blocked on absent parent
 surfaces, recorded in notes.md. All textures, models and lang are regenerated
 procedurally (tools/gen_assets.py); zero bytes come from the upstream jar.

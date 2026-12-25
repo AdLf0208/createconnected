@@ -177,10 +177,38 @@ def main():
         "hand_crank + large_cogwheel -> large_crank_wheel",
         ("create_reborn:hand_crank", "create_reborn:large_cogwheel"),
     )
+
+    # Slice 21: the two shapeless conversion recipes, both in the 2x2 grid.
+    # The first consumes the parent's clutch and yields our inverted clutch;
+    # the second consumes that very inverted clutch and gives the parent's
+    # clutch back. Both results and every ingredient consumption are asserted.
+    run("command", "clear @s")
+    run("give", "create_reborn:clutch", "1")
+    wait(5)
+    src = find("create_reborn:clutch")
+    run("click-slot", str(src))
+    wait(1)
+    run("click-slot", "100")
+    wait(2)
+    take(
+        "createconnected:inverted_clutch",
+        "create_reborn:clutch -> inverted_clutch (conversion)",
+        ("create_reborn:clutch",),
+    )
+    src = find("createconnected:inverted_clutch")
+    run("click-slot", str(src))
+    wait(1)
+    run("click-slot", "100")
+    wait(2)
+    take(
+        "create_reborn:clutch",
+        "inverted_clutch -> create_reborn:clutch (reverse conversion)",
+        ("createconnected:inverted_clutch",),
+    )
     close()
 
     if table is None:
-        print("craft PASS: both crank wheels crafted, ingredients consumed", flush=True)
+        print("craft PASS: both crank wheels and both conversions crafted, ingredients consumed", flush=True)
         return
     table_x, table_y, table_z = table
 
@@ -288,7 +316,7 @@ def main():
     # the crafted crank wheel (placed at 5,100,50 and looted later).
     run("give", "createconnected:crank_wheel", "1")
     wait(3)
-    print("craft PASS: crank wheels and gearbox derivatives crafted, ingredients consumed", flush=True)
+    print("craft PASS: crank wheels, both clutch conversions and gearbox derivatives crafted, ingredients consumed", flush=True)
 
 
 if __name__ == "__main__":
